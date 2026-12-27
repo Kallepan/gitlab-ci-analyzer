@@ -8,19 +8,67 @@ interface Props {
 
 type ViewMode = "waterfall" | "compare";
 
-const PHASE_META: Record<string, { label: string; color: string }> = {
-  queueing: { label: "Queueing", color: "#fbbf24" },
-  prepare: { label: "Prepare / Image", color: "#a78bfa" },
-  sources: { label: "Git Sources", color: "#60a5fa" },
-  cache_restore: { label: "Cache Restore", color: "#2dd4bf" },
-  artifacts_download: { label: "Artifacts Down", color: "#22d3ee" },
-  script: { label: "Script", color: "#34d399" },
-  after_script: { label: "After Script", color: "#4ade80" },
-  cache_archive: { label: "Cache Archive", color: "#0d9488" },
-  artifacts_upload: { label: "Artifacts Up", color: "#0891b2" },
-  cleanup: { label: "Cleanup", color: "#94a3b8" },
-  custom: { label: "Custom", color: "#f472b6" },
-  unattributed: { label: "Unattributed", color: "#475569" },
+const PHASE_META: Record<string, { label: string; color: string; description: string }> = {
+  queueing: {
+    label: "Queueing",
+    color: "#fbbf24",
+    description: "Time spent waiting for an available GitLab Runner before the job started (queued_duration).",
+  },
+  prepare: {
+    label: "Prepare / Image",
+    color: "#a78bfa",
+    description: "Setting up the executor environment and pulling container images (prepare_executor, prepare_script).",
+  },
+  sources: {
+    label: "Git Sources",
+    color: "#60a5fa",
+    description: "Cloning or fetching the repository and checking out the pipeline commit (get_sources).",
+  },
+  cache_restore: {
+    label: "Cache Restore",
+    color: "#2dd4bf",
+    description: "Downloading and extracting configured CI cache archives before scripts run (restore_cache).",
+  },
+  artifacts_download: {
+    label: "Artifacts Down",
+    color: "#22d3ee",
+    description: "Downloading artifacts produced by earlier jobs or dependencies (download_artifacts).",
+  },
+  script: {
+    label: "Script",
+    color: "#34d399",
+    description: "Executing your job's before_script and script commands (step_script, build_script).",
+  },
+  after_script: {
+    label: "After Script",
+    color: "#4ade80",
+    description: "Running commands defined in after_script after the main script finishes (after_script).",
+  },
+  cache_archive: {
+    label: "Cache Archive",
+    color: "#0d9488",
+    description: "Archiving and uploading updated CI caches back to cache storage (archive_cache).",
+  },
+  artifacts_upload: {
+    label: "Artifacts Up",
+    color: "#0891b2",
+    description: "Uploading job artifacts to GitLab after job completion (upload_artifacts_on_success / failure).",
+  },
+  cleanup: {
+    label: "Cleanup",
+    color: "#94a3b8",
+    description: "Removing temporary file-type CI variables and workspace cleanup (cleanup_file_variables).",
+  },
+  custom: {
+    label: "Custom",
+    color: "#f472b6",
+    description: "User- or tool-defined custom collapsible log sections emitted during the job.",
+  },
+  unattributed: {
+    label: "Unattributed",
+    color: "#475569",
+    description: "Remaining job wall-clock time outside top-level Runner section markers (e.g. gaps or missing markers).",
+  },
 };
 
 function phaseColor(category: string): string {
@@ -236,12 +284,28 @@ export default function PipelineXRayView({ project, pipeline }: Props) {
 
           {activeLegendCategories.length > 0 && (
             <div className="legend">
-              {activeLegendCategories.map((cat) => (
-                <span key={cat} className="legend-item">
-                  <span className="legend-swatch" style={{ background: phaseColor(cat) }} />
-                  {PHASE_META[cat].label}
-                </span>
-              ))}
+              {activeLegendCategories.map((cat) => {
+                const meta = PHASE_META[cat];
+                const total = data.summary.phaseTotals.find((p) => p.category === cat)?.durationSeconds ?? 0;
+                return (
+                  <span
+                    key={cat}
+                    className="legend-item legend-has-tooltip"
+                    tabIndex={0}
+                    aria-label={`${meta.label}: ${meta.description}`}
+                  >
+                    <span className="legend-swatch" style={{ background: phaseColor(cat) }} />
+                    {meta.label}
+                    <span className="legend-tooltip" role="tooltip">
+                      <strong>
+                        {meta.label}
+                        {total > 0 ? ` · ${formatDuration(total)}` : ""}
+                      </strong>
+                      <span>{meta.description}</span>
+                    </span>
+                  </span>
+                );
+              })}
             </div>
           )}
 
@@ -357,7 +421,7 @@ export default function PipelineXRayView({ project, pipeline }: Props) {
                                     {sec.name}
                                     {sec.unclosed ? " (unclosed)" : ""}
                                   </td>
-                                  <td>
+                                  <td title={PHASE_META[sec.category]?.description}>
                                     <span className="legend-item">
                                       <span
                                         className="legend-swatch"

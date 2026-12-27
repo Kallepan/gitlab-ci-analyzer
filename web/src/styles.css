@@ -499,6 +499,51 @@ tr.selected {
   display: inline-block;
 }
 
+.legend-has-tooltip {
+  position: relative;
+  cursor: help;
+  border-bottom: 1px dotted rgba(148, 163, 184, 0.45);
+  padding-bottom: 1px;
+}
+
+.legend-has-tooltip:hover,
+.legend-has-tooltip:focus-visible {
+  color: var(--text);
+  outline: none;
+}
+
+.legend-tooltip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  width: 270px;
+  padding: 0.55rem 0.7rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #0b1220;
+  color: var(--text);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+  z-index: 20;
+  white-space: normal;
+  line-height: 1.4;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.76rem;
+}
+
+.legend-tooltip span {
+  color: var(--muted);
+}
+
+.legend-has-tooltip:hover .legend-tooltip,
+.legend-has-tooltip:focus-visible .legend-tooltip {
+  opacity: 1;
+}
+
 .waterfall {
   border: 1px solid var(--border);
   border-radius: 10px;
