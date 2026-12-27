@@ -5,7 +5,7 @@ A local, self-contained Dockerized web dashboard for debugging and optimizing Gi
 ## Features
 
 - **Pipeline X-Ray** — Breaks down per-job durations (queueing, image pull / runner prep, git sources, cache/artifact restore & upload, script execution, cleanup) using an on-demand O(1)-memory streaming parser for GitLab Runner `section_start`/`section_end` timestamps (including `FF_TIMESTAMPS`-prefixed runner logs).
-- **Config Source Mapping** — Combines GitLab's authoritative project-scoped CI Lint API (`POST /api/v4/projects/:id/ci/lint`) with local `yaml.v3` AST provenance to map resolved keys back to exact origin files and line ranges across `include`, `extends`, YAML anchors/`<<:`, and `!reference`.
+- **Config Source Mapping** — Combines GitLab's authoritative project-scoped CI Lint API (`POST /api/v4/projects/:id/ci/lint`) with local `yaml.v3` AST provenance to map resolved keys back to exact origin files and line ranges across nested `include` chains (including same-instance CI/CD Catalog `include: component:` templates with `spec: inputs:`), `extends`, YAML anchors/`<<:`, and multi-hop/multi-segment `!reference`.
 - **DRY & Optimization Engine** — 100% deterministic local YAML AST analysis detecting exact and near-duplicate `script`, `before_script`, `rules`, and `variables` blocks, `needs:` DAG critical-path opportunities (enriched by Pipeline X-Ray timings), and common CI anti-patterns (unpinned images, cache push waste, missing `artifacts:expire_in`, high runner overhead).
 
 ## Design & Privacy Principles

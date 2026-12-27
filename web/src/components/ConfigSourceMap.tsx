@@ -29,11 +29,16 @@ function kindBadgeClass(kind: SourceLocation["kind"]): string {
 
 function formatLoc(loc: SourceLocation): string {
   if (!loc.file || loc.kind === "external") return loc.file || "external/unresolved";
-  if (loc.startLine <= 0) return loc.file;
+  const prefix = loc.project ? `${loc.project}:` : "";
+  if (loc.startLine <= 0) return `${prefix}${loc.file}`;
   if (loc.endLine > loc.startLine) {
-    return `${loc.file}:L${loc.startLine}-L${loc.endLine}`;
+    return `${prefix}${loc.file}:L${loc.startLine}-L${loc.endLine}`;
   }
-  return `${loc.file}:L${loc.startLine}`;
+  return `${prefix}${loc.file}:L${loc.startLine}`;
+}
+
+function fileKey(file: string, project?: string): string {
+  return project ? `${project}:${file}` : file;
 }
 
 export default function ConfigSourceMapView({ project, pipeline }: Props) {
@@ -50,7 +55,8 @@ export default function ConfigSourceMapView({ project, pipeline }: Props) {
   const [selectedJobName, setSelectedJobName] = useState<string | null>(null);
   const [selectedKey, setSelectedKey] = useState<KeyProvenance | null>(null);
   const [viewerMode, setViewerMode] = useState<ViewerMode>("source");
-  const [activeFilePath, setActiveFilePath] = useState<string | null>(null);
+  const [activeFileKey, setActiveFileKey] = useState<string | null>(null);
+  const [activeHighlightLoc, setActiveHighlightLoc] = useState<SourceLocation | null>(null);
 
   const highlightRef = useRef<HTMLDivElement | null>(null);
 
@@ -64,10 +70,11 @@ export default function ConfigSourceMapView({ project, pipeline }: Props) {
       .sourceMap(project.id, ref, sha, forceRefresh, controller.signal)
       .then((res) => {
         setReport(res);
-        setActiveFilePath(res.entryFile || res.files[0]?.path || null);
+        setActiveFileKey(res.entryFile || (res.files[0] ? fileKey(res.files[0].path, res.files[0].project) : null));
         const firstJob = res.jobs.find((j) => !j.isHidden) ?? res.jobs[0] ?? null;
         setSelectedJobName(firstJob?.jobName ?? null);
         setSelectedKey(null);
+        setActiveHighlightLoc(firstJob?.definedAt ?? null);
       })
       .catch((err: unknown) => {
         if (err instanceof DOMException && err.name === "AbortError") {
@@ -88,7 +95,7 @@ export default function ConfigSourceMapView({ project, pipeline }: Props) {
     if (highlightRef.current) {
       highlightRef.current.scrollIntoView({ block: "center", behavior: "smooth" });
     }
-  }, [activeFilePath, selectedKey]);
+  }, [activeFileKey, activeHighlightLoc]);
 
   const filteredJobs = useMemo(() => {
     if (!report) return [];
@@ -107,21 +114,22 @@ export default function ConfigSourceMapView({ project, pipeline }: Props) {
 
   const activeFile = useMemo(() => {
     if (!report) return null;
-    return report.files.find((f) => f.path === activeFilePath) ?? report.files[0] ?? null;
-  }, [report, activeFilePath]);
+    return report.files.find((f) => fileKey(f.path, f.project) === activeFileKey) ?? report.files[0] ?? null;
+  }, [report, activeFileKey]);
 
   const highlightRange = useMemo(() => {
-    const loc = selectedKey?.origin ?? selectedJob?.definedAt ?? null;
-    if (!loc || !activeFile || loc.file !== activeFile.path || loc.startLine <= 0) {
+    const loc = activeHighlightLoc ?? selectedKey?.origin ?? selectedJob?.definedAt ?? null;
+    if (!loc || !activeFile || fileKey(loc.file, loc.project) !== fileKey(activeFile.path, activeFile.project) || loc.startLine <= 0) {
       return null;
     }
     return { start: loc.startLine, end: Math.max(loc.endLine, loc.startLine) };
-  }, [selectedKey, selectedJob, activeFile]);
+  }, [activeHighlightLoc, selectedKey, selectedJob, activeFile]);
 
   const focusLocation = (loc: SourceLocation) => {
     if (!loc.file || loc.kind === "external") return;
     setViewerMode("source");
-    setActiveFilePath(loc.file);
+    setActiveFileKey(fileKey(loc.file, loc.project));
+    setActiveHighlightLoc(loc);
   };
 
   return (
@@ -293,6 +301,38 @@ export default function ConfigSourceMapView({ project, pipeline }: Props) {
                       ))}
                     </tbody>
                   </table>
+
+                  {selectedKey?.chain && selectedKey.chain.length > 0 && (
+                    <div style={{ marginTop: "0.75rem" }}>
+                      <div className="muted" style={{ marginBottom: "0.35rem" }}>
+                        Resolution Chain for <span className="mono">{selectedKey.key}</span>
+                      </div>
+                      <div className="badges">
+                        <button
+                          type="button"
+                          className={`badge ${kindBadgeClass(selectedKey.origin.kind)} mono`}
+                          style={{ cursor: "pointer" }}
+                          onClick={() => focusLocation(selectedKey.origin)}
+                          title={selectedKey.origin.detail || "Jump to origin"}
+                        >
+                          {formatLoc(selectedKey.origin)} ({selectedKey.origin.kind})
+                        </button>
+                        {selectedKey.chain.map((hop, idx) => (
+                          <button
+                            key={`${hop.project ?? ""}:${hop.file}:${hop.startLine}:${idx}`}
+                            type="button"
+                            className="badge mono"
+                            style={{ cursor: hop.kind === "external" ? "default" : "pointer" }}
+                            onClick={() => focusLocation(hop)}
+                            title={hop.detail || "Jump to resolution hop"}
+                          >
+                            {hop.detail ? `${hop.detail} → ` : ""}
+                            {formatLoc(hop)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -301,16 +341,20 @@ export default function ConfigSourceMapView({ project, pipeline }: Props) {
               {viewerMode === "source" ? (
                 <>
                   <div className="file-tabs">
-                    {report.files.map((f) => (
-                      <button
-                        key={f.path}
-                        type="button"
-                        className={`file-tab ${activeFile?.path === f.path ? "active" : ""}`}
-                        onClick={() => setActiveFilePath(f.path)}
-                      >
-                        {f.path}
-                      </button>
-                    ))}
+                    {report.files.map((f) => {
+                      const key = fileKey(f.path, f.project);
+                      const label = f.project ? `${f.project}:${f.path}` : f.path;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          className={`file-tab ${activeFile && fileKey(activeFile.path, activeFile.project) === key ? "active" : ""}`}
+                          onClick={() => setActiveFileKey(key)}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
                   </div>
                   {activeFile && (
                     <div className="code-viewer mono">

@@ -136,3 +136,128 @@ external:dast:
 		t.Fatalf("expected anchor kind for merged key, got %+v", ancRules)
 	}
 }
+
+func TestBuildProvenance_NestedReferencesAndMultiDocComponent(t *testing.T) {
+	componentYAML := `spec:
+  inputs:
+    job_prefix:
+      default: default
+    go_version:
+      default: "1.27"
+---
+.root:
+  variables:
+    GO_VERSION: "1.27.4"
+  script:
+    - echo "root step"
+
+.parent_base:
+  after_script:
+    - echo "from parent"
+
+.mid:
+  extends: .parent_base
+  script: !reference [.root, script]
+
+"$[[ inputs.job_prefix ]]:build":
+  stage: build
+  variables:
+    GV: !reference [.root, variables, GO_VERSION]
+  script:
+    - !reference [.mid, script]
+    - !reference [.mid, after_script]
+    - echo "done"
+`
+
+	entryYAML := `include:
+  - component: $CI_SERVER_FQDN/org/ci/components/go-build@~latest
+    inputs:
+      job_prefix: api
+
+stages:
+  - build
+`
+
+	mergedYAML := `stages:
+  - build
+api:build:
+  stage: build
+  variables:
+    GV: "1.27.4"
+  script:
+    - echo "root step"
+    - echo "from parent"
+    - echo "done"
+`
+
+	pfEntry, err := ParseYAMLFile(".gitlab-ci.yml", "", "abc", entryYAML)
+	if err != nil {
+		t.Fatal(err)
+	}
+	incs := ExtractIncludes(pfEntry)
+	if len(incs) != 1 || incs[0].Type != "component" || incs[0].Inputs["job_prefix"] != "api" {
+		t.Fatalf("unexpected component include: %+v", incs)
+	}
+
+	pfComp, err := ParseYAMLFileWithInputs("templates/go-build.yml", "org/ci/components", "2.4.0", componentYAML, incs[0].Inputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	jobs, _ := BuildProvenance([]*ParsedFile{pfComp, pfEntry}, ".gitlab-ci.yml", mergedYAML)
+	var apiJob *JobSourceMap
+	for i := range jobs {
+		if jobs[i].JobName == "api:build" {
+			apiJob = &jobs[i]
+			break
+		}
+	}
+	if apiJob == nil {
+		t.Fatalf("expected parameterized job api:build to map back to component, got %+v", jobs)
+	}
+	if apiJob.DefinedAt.File != "templates/go-build.yml" || apiJob.DefinedAt.Project != "org/ci/components" {
+		t.Fatalf("unexpected DefinedAt: %+v", apiJob.DefinedAt)
+	}
+
+	findKey := func(key string) KeyProvenance {
+		t.Helper()
+		for _, k := range apiJob.Keys {
+			if k.Key == key {
+				return k
+			}
+		}
+		t.Fatalf("api:build missing key %q", key)
+		return KeyProvenance{}
+	}
+
+	// Multiple !reference items inside script: sequence should capture BOTH
+	// multi-hop (.mid -> .root) and extends-backed (.mid -> .parent_base) targets in chain.
+	script := findKey("script")
+	hasRoot, hasMid, hasParent := false, false, false
+	for _, loc := range script.Chain {
+		if loc.Detail == "!reference [.root, script]" && loc.StartLine == 11 {
+			hasRoot = true
+		}
+		if loc.Detail == "!reference [.mid, script]" {
+			hasMid = true
+		}
+		if loc.Detail == "!reference [.mid, after_script]" && loc.StartLine == 15 {
+			hasParent = true
+		}
+	}
+	if !hasRoot || !hasMid || !hasParent {
+		t.Fatalf("expected full nested !reference chain (root=%v mid=%v parent=%v), got %+v", hasRoot, hasMid, hasParent, script.Chain)
+	}
+
+	// 3-segment !reference [.root, variables, GO_VERSION] points to exact GO_VERSION line (line 10).
+	vars := findKey("variables")
+	foundThreeSeg := false
+	for _, loc := range vars.Chain {
+		if loc.Detail == "!reference [.root, variables, GO_VERSION]" && loc.StartLine == 10 {
+			foundThreeSeg = true
+		}
+	}
+	if !foundThreeSeg {
+		t.Fatalf("expected 3-segment !reference to GO_VERSION line 10, got %+v", vars.Chain)
+	}
+}

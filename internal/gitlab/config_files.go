@@ -11,8 +11,12 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
 )
+
+var partialSemverRegex = regexp.MustCompile(`^v?(\d+)(?:\.(\d+))?$`)
 
 // CILintRequest matches GitLab's project-scoped POST /api/v4/projects/:id/ci/lint payload.
 type CILintRequest struct {
@@ -186,6 +190,125 @@ func (c *Client) GetRawRepositoryFileByProjectPath(
 		url.QueryEscape(targetRef),
 	)
 	return c.fetchRawText(ctx, apiPath)
+}
+
+// ResolveComponentRef resolves ~latest or partial semver catalog component versions
+// (e.g. "1", "1.2", "v1.2") to a concrete GitLab tag or ref.
+func (c *Client) ResolveComponentRef(ctx context.Context, projectPath, version string) (string, error) {
+	cleanProject := strings.Trim(strings.TrimSpace(projectPath), "/")
+	ver := strings.TrimSpace(version)
+	if cleanProject == "" || ver == "" {
+		return "HEAD", nil
+	}
+	escapedProj := url.PathEscape(cleanProject)
+
+	if strings.EqualFold(ver, "~latest") {
+		var releases []struct {
+			TagName string `json:"tag_name"`
+		}
+		if err := c.getJSONUncached(ctx, fmt.Sprintf("/api/v4/projects/%s/releases?per_page=1", escapedProj), &releases); err == nil && len(releases) > 0 && releases[0].TagName != "" {
+			return releases[0].TagName, nil
+		} else if err != nil && !isIgnorableProbeError(err) {
+			return "", err
+		}
+
+		var tags []struct {
+			Name string `json:"name"`
+		}
+		if err := c.getJSONUncached(ctx, fmt.Sprintf("/api/v4/projects/%s/repository/tags?per_page=1", escapedProj), &tags); err == nil && len(tags) > 0 && tags[0].Name != "" {
+			return tags[0].Name, nil
+		} else if err != nil && !isIgnorableProbeError(err) {
+			return "", err
+		}
+		return "HEAD", nil
+	}
+
+	if partialSemverRegex.MatchString(ver) {
+		var tags []struct {
+			Name string `json:"name"`
+		}
+		apiPath := fmt.Sprintf("/api/v4/projects/%s/repository/tags?search=%s&per_page=20", escapedProj, url.QueryEscape("^"+ver))
+		if err := c.getJSONUncached(ctx, apiPath, &tags); err == nil && len(tags) > 0 {
+			best := ""
+			var bestParts [3]int
+			for _, t := range tags {
+				parts, ok := parseSemverTriple(t.Name)
+				if !ok {
+					continue
+				}
+				if best == "" || compareSemverTriple(parts, bestParts) > 0 {
+					best = t.Name
+					bestParts = parts
+				}
+			}
+			if best != "" {
+				return best, nil
+			}
+		} else if err != nil && !isIgnorableProbeError(err) {
+			return "", err
+		}
+	}
+
+	return ver, nil
+}
+
+// GetComponentTemplate fetches a GitLab CI/CD catalog component YAML file, trying
+// templates/<componentName>.yml first and falling back to templates/<componentName>/template.yml on 404.
+func (c *Client) GetComponentTemplate(ctx context.Context, projectPath, componentName, ref string) (string, []byte, error) {
+	cleanComp := strings.Trim(strings.TrimSpace(componentName), "/")
+	if cleanComp == "" {
+		return "", nil, errors.New("component name must not be empty")
+	}
+	candidates := []string{
+		"templates/" + cleanComp + ".yml",
+		"templates/" + cleanComp + "/template.yml",
+	}
+	var lastErr error
+	for _, candidate := range candidates {
+		data, err := c.GetRawRepositoryFileByProjectPath(ctx, projectPath, candidate, ref)
+		if err == nil {
+			return candidate, data, nil
+		}
+		var apiErr *APIError
+		if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound {
+			lastErr = err
+			continue
+		}
+		return "", nil, err
+	}
+	return "", nil, lastErr
+}
+
+func parseSemverTriple(tag string) ([3]int, bool) {
+	var out [3]int
+	cleaned := strings.TrimPrefix(strings.TrimSpace(tag), "v")
+	if idx := strings.IndexAny(cleaned, "-+"); idx != -1 {
+		cleaned = cleaned[:idx]
+	}
+	parts := strings.Split(cleaned, ".")
+	if len(parts) < 2 || len(parts) > 3 {
+		return out, false
+	}
+	for i := range parts {
+		n, err := strconv.Atoi(parts[i])
+		if err != nil {
+			return out, false
+		}
+		out[i] = n
+	}
+	return out, true
+}
+
+func compareSemverTriple(a, b [3]int) int {
+	for i := range 3 {
+		if a[i] != b[i] {
+			if a[i] > b[i] {
+				return 1
+			}
+			return -1
+		}
+	}
+	return 0
 }
 
 func (c *Client) fetchRawText(ctx context.Context, apiPath string) ([]byte, error) {

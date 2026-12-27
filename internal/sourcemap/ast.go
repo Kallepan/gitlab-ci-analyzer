@@ -1,12 +1,17 @@
 package sourcemap
 
 import (
+	"errors"
 	"fmt"
+	"io"
+	"regexp"
 	"sort"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 )
+
+var inputExprRegex = regexp.MustCompile(`\$\[\[\s*inputs\.([A-Za-z0-9_-]+)(?:\s*\|[^]]*)?\s*\]\]`)
 
 // globalKeywords are reserved top-level GitLab CI keys that are not job definitions.
 var globalKeywords = map[string]bool{
@@ -27,53 +32,123 @@ var globalKeywords = map[string]bool{
 
 // ParsedFile holds the yaml.v3 AST and indexed metadata for a single raw CI YAML file.
 type ParsedFile struct {
-	Path     string
-	Project  string
-	Ref      string
-	Content  string
-	Root     *yaml.Node
-	TopLevel map[string]*yaml.Node
-	KeyNodes map[string]*yaml.Node
-	TopOrder []string
-	Anchors  map[string]*yaml.Node
+	Path         string
+	Project      string
+	Ref          string
+	Content      string
+	Root         *yaml.Node
+	TopLevel     map[string]*yaml.Node
+	KeyNodes     map[string]*yaml.Node
+	TopOrder     []string
+	Anchors      map[string]*yaml.Node
+	SpecDefaults map[string]string
+	Inputs       map[string]string
 }
 
-// ParseYAMLFile parses raw YAML into a yaml.Node AST preserving exact line/column metadata.
+// ParseYAMLFile parses single- or multi-document raw YAML (including GitLab CI/CD
+// component `spec: inputs: ... ---` headers) preserving exact line/column metadata.
 func ParseYAMLFile(path, project, ref, content string) (*ParsedFile, error) {
-	var doc yaml.Node
-	if strings.TrimSpace(content) != "" {
-		if err := yaml.Unmarshal([]byte(content), &doc); err != nil {
-			return nil, fmt.Errorf("parse YAML %s: %w", path, err)
-		}
-	}
+	return ParseYAMLFileWithInputs(path, project, ref, content, nil)
+}
 
+// ParseYAMLFileWithInputs parses raw YAML and merges spec input defaults with caller overrides
+// for interpolating `$[[ inputs.<name> ]]` placeholders in job/template names.
+func ParseYAMLFileWithInputs(path, project, ref, content string, inputOverrides map[string]string) (*ParsedFile, error) {
 	pf := &ParsedFile{
-		Path:     path,
-		Project:  project,
-		Ref:      ref,
-		Content:  content,
-		Root:     &doc,
-		TopLevel: make(map[string]*yaml.Node),
-		KeyNodes: make(map[string]*yaml.Node),
-		Anchors:  make(map[string]*yaml.Node),
+		Path:         path,
+		Project:      project,
+		Ref:          ref,
+		Content:      content,
+		TopLevel:     make(map[string]*yaml.Node),
+		KeyNodes:     make(map[string]*yaml.Node),
+		Anchors:      make(map[string]*yaml.Node),
+		SpecDefaults: make(map[string]string),
+		Inputs:       make(map[string]string),
 	}
 
-	root := unwrapDocument(&doc)
-	if root != nil && root.Kind == yaml.MappingNode {
-		for i := 0; i+1 < len(root.Content); i += 2 {
-			k := root.Content[i]
-			v := root.Content[i+1]
-			if k.Kind == yaml.ScalarNode {
-				if _, exists := pf.TopLevel[k.Value]; !exists {
-					pf.TopOrder = append(pf.TopOrder, k.Value)
-				}
-				pf.TopLevel[k.Value] = v
-				pf.KeyNodes[k.Value] = k
+	if strings.TrimSpace(content) != "" {
+		dec := yaml.NewDecoder(strings.NewReader(content))
+		for {
+			var doc yaml.Node
+			err := dec.Decode(&doc)
+			if errors.Is(err, io.EOF) {
+				break
 			}
+			if err != nil {
+				return nil, fmt.Errorf("parse YAML %s: %w", path, err)
+			}
+			if pf.Root == nil {
+				pf.Root = &doc
+			}
+			root := unwrapDocument(&doc)
+			if root != nil && root.Kind == yaml.MappingNode {
+				for i := 0; i+1 < len(root.Content); i += 2 {
+					k := root.Content[i]
+					v := root.Content[i+1]
+					if k.Kind != yaml.ScalarNode {
+						continue
+					}
+					if k.Value == "spec" {
+						extractSpecDefaults(v, pf.SpecDefaults)
+					}
+					if _, exists := pf.TopLevel[k.Value]; !exists {
+						pf.TopOrder = append(pf.TopOrder, k.Value)
+					}
+					pf.TopLevel[k.Value] = v
+					pf.KeyNodes[k.Value] = k
+				}
+			}
+			indexAnchors(root, pf.Anchors)
 		}
 	}
-	indexAnchors(root, pf.Anchors)
+
+	for k, v := range pf.SpecDefaults {
+		pf.Inputs[k] = v
+	}
+	for k, v := range inputOverrides {
+		pf.Inputs[k] = v
+	}
+
 	return pf, nil
+}
+
+func extractSpecDefaults(specNode *yaml.Node, out map[string]string) {
+	specNode = resolveAlias(specNode)
+	if specNode == nil || specNode.Kind != yaml.MappingNode {
+		return
+	}
+	inputsNode := findSubkey(specNode, "inputs")
+	inputsNode = resolveAlias(inputsNode)
+	if inputsNode == nil || inputsNode.Kind != yaml.MappingNode {
+		return
+	}
+	for i := 0; i+1 < len(inputsNode.Content); i += 2 {
+		name := strings.TrimSpace(inputsNode.Content[i].Value)
+		defSpec := resolveAlias(inputsNode.Content[i+1])
+		if defSpec == nil || defSpec.Kind != yaml.MappingNode {
+			continue
+		}
+		defVal := resolveAlias(findSubkey(defSpec, "default"))
+		if defVal != nil && defVal.Kind == yaml.ScalarNode {
+			out[name] = defVal.Value
+		}
+	}
+}
+
+func interpolateInputs(s string, inputs map[string]string) string {
+	if len(inputs) == 0 || !strings.Contains(s, "$[[") {
+		return s
+	}
+	return inputExprRegex.ReplaceAllStringFunc(s, func(match string) string {
+		m := inputExprRegex.FindStringSubmatch(match)
+		if len(m) < 2 {
+			return match
+		}
+		if val, ok := inputs[m[1]]; ok {
+			return val
+		}
+		return match
+	})
 }
 
 // ExtractIncludes reads top-level include directives from a parsed YAML file.
@@ -150,12 +225,23 @@ func ExtractIncludes(pf *ParsedFile) []IncludeNode {
 					Error:    "Built-in GitLab template (not stored in repository)",
 				})
 			} else if comp := scalarVal(fields["component"]); comp != "" {
+				var inputs map[string]string
+				if inNode := resolveAlias(fields["inputs"]); inNode != nil && inNode.Kind == yaml.MappingNode {
+					inputs = make(map[string]string, len(inNode.Content)/2)
+					for j := 0; j+1 < len(inNode.Content); j += 2 {
+						ik := strings.TrimSpace(inNode.Content[j].Value)
+						iv := resolveAlias(inNode.Content[j+1])
+						if ik != "" && iv != nil && iv.Kind == yaml.ScalarNode {
+							inputs[ik] = iv.Value
+						}
+					}
+				}
 				out = append(out, IncludeNode{
 					Type:     "component",
 					Location: comp,
+					Inputs:   inputs,
 					FromFile: pf.Path,
 					Line:     item.Line,
-					Error:    "CI/CD catalog component (external resolution)",
 				})
 			} else if rem := scalarVal(fields["remote"]); rem != "" {
 				out = append(out, IncludeNode{
@@ -212,9 +298,10 @@ func BuildProvenance(files []*ParsedFile, entryFile string, mergedYAML string) (
 		if pf.Path == entryFile {
 			baseKind = KindDirect
 		}
-		for _, topKey := range pf.TopOrder {
-			valNode := pf.TopLevel[topKey]
-			keyNode := pf.KeyNodes[topKey]
+		for _, rawTopKey := range pf.TopOrder {
+			valNode := pf.TopLevel[rawTopKey]
+			keyNode := pf.KeyNodes[rawTopKey]
+			topKey := interpolateInputs(rawTopKey, pf.Inputs)
 			isGlobal := globalKeywords[topKey]
 			isHidden := !isGlobal && strings.HasPrefix(topKey, ".")
 
@@ -265,7 +352,11 @@ func BuildProvenance(files []*ParsedFile, entryFile string, mergedYAML string) (
 					continue
 				}
 				if ck.Value == "extends" {
-					sec.extends = scalarOrList(cv)
+					rawExt := scalarOrList(cv)
+					sec.extends = make([]string, 0, len(rawExt))
+					for _, ext := range rawExt {
+						sec.extends = append(sec.extends, interpolateInputs(ext, pf.Inputs))
+					}
 				}
 				if prev, hadPrev := sec.keys[ck.Value]; hadPrev && prev.file.Path != pf.Path {
 					prevLoc := makeLocation(prev.file, prev.keyNode, prev.valNode, KindOverridden, ConfidenceExact, "overridden by "+pf.Path)
@@ -276,29 +367,85 @@ func BuildProvenance(files []*ParsedFile, entryFile string, mergedYAML string) (
 		}
 	}
 
-	// Build lookup helper for !reference [job, key, ...] resolution.
-	lookupRef := func(refNode *yaml.Node) (SourceLocation, bool) {
+	// Recursive lookup for a section key, following extends: chains with cycle guard.
+	var lookupEntry func(jobName, key string, visited map[string]bool) (rawEntry, bool)
+	lookupEntry = func(jobName, key string, visited map[string]bool) (rawEntry, bool) {
+		if visited[jobName] {
+			return rawEntry{}, false
+		}
+		visited[jobName] = true
+		sec, ok := sections[jobName]
+		if !ok {
+			return rawEntry{}, false
+		}
+		if entry, has := sec.keys[key]; has {
+			return entry, true
+		}
+		for i := len(sec.extends) - 1; i >= 0; i-- {
+			if entry, has := lookupEntry(sec.extends[i], key, visited); has {
+				return entry, true
+			}
+		}
+		return rawEntry{}, false
+	}
+
+	// Recursive !reference [job, key1, key2, ...] resolver with cycle guard and multi-hop chain.
+	var resolveReference func(refNode *yaml.Node, visited map[string]bool) (SourceLocation, []SourceLocation, bool)
+	resolveReference = func(refNode *yaml.Node, visited map[string]bool) (SourceLocation, []SourceLocation, bool) {
 		if refNode == nil || refNode.Tag != "!reference" || refNode.Kind != yaml.SequenceNode || len(refNode.Content) < 2 {
-			return SourceLocation{}, false
+			return SourceLocation{}, nil, false
 		}
-		targetJob := refNode.Content[0].Value
-		targetKey := refNode.Content[1].Value
-		targetSec, ok := sections[targetJob]
+		segs := make([]string, 0, len(refNode.Content))
+		for _, c := range refNode.Content {
+			segs = append(segs, c.Value)
+		}
+		visitKey := strings.Join(segs, ".")
+		if visited[visitKey] {
+			return SourceLocation{}, nil, false
+		}
+		visited[visitKey] = true
+
+		targetJob := segs[0]
+		targetKey := segs[1]
+		entry, ok := lookupEntry(targetJob, targetKey, make(map[string]bool))
 		if !ok {
-			return SourceLocation{}, false
+			return SourceLocation{}, nil, false
 		}
-		entry, ok := targetSec.keys[targetKey]
-		if !ok {
-			return SourceLocation{}, false
+
+		// Walk optional deeper mapping segments (e.g. !reference [.tpl, variables, GO_VERSION]).
+		keyNode := entry.keyNode
+		valNode := entry.valNode
+		for _, seg := range segs[2:] {
+			resolved := resolveAlias(valNode)
+			if resolved == nil || resolved.Kind != yaml.MappingNode {
+				break
+			}
+			kN, vN := findSubkeyPair(resolved, seg)
+			if kN == nil {
+				break
+			}
+			keyNode = kN
+			valNode = vN
 		}
-		return makeLocation(
+
+		hopLoc := makeLocation(
 			entry.file,
-			entry.keyNode,
-			entry.valNode,
+			keyNode,
+			valNode,
 			KindReferenced,
 			ConfidenceExact,
-			fmt.Sprintf("!reference [%s, %s]", targetJob, targetKey),
-		), true
+			"!reference ["+strings.Join(segs, ", ")+"]",
+		)
+
+		// Follow chained !reference -> !reference recursively.
+		if valNode != nil && valNode.Tag == "!reference" {
+			if nextOrigin, nextChain, ok := resolveReference(valNode, visited); ok {
+				chain := append([]SourceLocation{hopLoc}, nextChain...)
+				return nextOrigin, chain, true
+			}
+		}
+
+		return hopLoc, nil, true
 	}
 
 	// Recursive extends resolver with cycle guard.
@@ -318,9 +465,9 @@ func BuildProvenance(files []*ParsedFile, entryFile string, mergedYAML string) (
 			chain := append([]SourceLocation(nil), sec.keyChain[key]...)
 
 			if entry.valNode != nil && entry.valNode.Tag == "!reference" {
-				if refLoc, ok := lookupRef(entry.valNode); ok {
-					chain = append([]SourceLocation{origin}, chain...)
-					origin = refLoc
+				if refOrigin, refChain, ok := resolveReference(entry.valNode, make(map[string]bool)); ok {
+					chain = append([]SourceLocation{origin}, append(refChain, chain...)...)
+					origin = refOrigin
 				}
 			} else if entry.valNode != nil && entry.valNode.Kind == yaml.AliasNode && entry.valNode.Alias != nil {
 				aliasName := entry.valNode.Value
@@ -330,9 +477,20 @@ func BuildProvenance(files []*ParsedFile, entryFile string, mergedYAML string) (
 				}
 				chain = append([]SourceLocation{origin}, chain...)
 				origin = makeLocation(anchorFile, entry.valNode.Alias, entry.valNode.Alias, KindAnchor, ConfidenceExact, "&"+aliasName)
-			} else if refChild := findNestedReference(entry.valNode); refChild != nil {
-				if refLoc, ok := lookupRef(refChild); ok {
-					chain = append(chain, refLoc)
+			} else if nestedRefs := findAllNestedReferences(entry.valNode); len(nestedRefs) > 0 {
+				seenLoc := make(map[string]bool)
+				for _, refChild := range nestedRefs {
+					refOrigin, refChain, ok := resolveReference(refChild, make(map[string]bool))
+					if !ok {
+						continue
+					}
+					for _, loc := range append([]SourceLocation{refOrigin}, refChain...) {
+						sig := fmt.Sprintf("%s:%s:%d:%d", loc.Project, loc.File, loc.StartLine, loc.EndLine)
+						if !seenLoc[sig] {
+							seenLoc[sig] = true
+							chain = append(chain, loc)
+						}
+					}
 				}
 			}
 
@@ -542,32 +700,41 @@ func expandMergeTargets(n *yaml.Node) []*yaml.Node {
 	return nil
 }
 
-func findNestedReference(n *yaml.Node) *yaml.Node {
-	if n == nil {
-		return nil
-	}
-	if n.Tag == "!reference" {
-		return n
-	}
-	for _, child := range n.Content {
-		if found := findNestedReference(child); found != nil {
-			return found
+func findAllNestedReferences(n *yaml.Node) []*yaml.Node {
+	var out []*yaml.Node
+	var walk func(*yaml.Node)
+	walk = func(cur *yaml.Node) {
+		if cur == nil {
+			return
+		}
+		if cur.Tag == "!reference" {
+			out = append(out, cur)
+			return
+		}
+		for _, child := range cur.Content {
+			walk(child)
 		}
 	}
-	return nil
+	walk(n)
+	return out
 }
 
-func findSubkey(mapNode *yaml.Node, key string) *yaml.Node {
+func findSubkeyPair(mapNode *yaml.Node, key string) (*yaml.Node, *yaml.Node) {
 	mapNode = resolveAlias(mapNode)
 	if mapNode == nil || mapNode.Kind != yaml.MappingNode {
-		return nil
+		return nil, nil
 	}
 	for i := 0; i+1 < len(mapNode.Content); i += 2 {
 		if mapNode.Content[i].Value == key {
-			return mapNode.Content[i+1]
+			return mapNode.Content[i], mapNode.Content[i+1]
 		}
 	}
-	return nil
+	return nil, nil
+}
+
+func findSubkey(mapNode *yaml.Node, key string) *yaml.Node {
+	_, v := findSubkeyPair(mapNode, key)
+	return v
 }
 
 func mappingToMap(n *yaml.Node) map[string]*yaml.Node {

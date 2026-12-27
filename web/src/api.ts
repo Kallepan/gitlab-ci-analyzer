@@ -142,6 +142,7 @@ export interface IncludeNode {
   project?: string;
   ref?: string;
   file?: string;
+  inputs?: Record<string, string>;
   resolved: boolean;
   error?: string;
   fromFile: string;

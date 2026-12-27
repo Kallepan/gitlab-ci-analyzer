@@ -82,6 +82,11 @@ func NewClient(opts Options) (*Client, error) {
 	}, nil
 }
 
+// BaseURL returns the normalized GitLab instance base URL.
+func (c *Client) BaseURL() string {
+	return c.baseURL
+}
+
 // ConnectionProbe captures the result of validating a GitLab token and instance.
 type ConnectionProbe struct {
 	GitLabURL  string   `json:"gitlabURL"`

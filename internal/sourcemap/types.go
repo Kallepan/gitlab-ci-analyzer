@@ -36,15 +36,16 @@ type SourceLocation struct {
 
 // IncludeNode records an include directive discovered in raw CI YAML files.
 type IncludeNode struct {
-	Type     string `json:"type"`
-	Location string `json:"location"`
-	Project  string `json:"project,omitempty"`
-	Ref      string `json:"ref,omitempty"`
-	File     string `json:"file,omitempty"`
-	Resolved bool   `json:"resolved"`
-	Error    string `json:"error,omitempty"`
-	FromFile string `json:"fromFile"`
-	Line     int    `json:"line"`
+	Type     string            `json:"type"`
+	Location string            `json:"location"`
+	Project  string            `json:"project,omitempty"`
+	Ref      string            `json:"ref,omitempty"`
+	File     string            `json:"file,omitempty"`
+	Inputs   map[string]string `json:"inputs,omitempty"`
+	Resolved bool              `json:"resolved"`
+	Error    string            `json:"error,omitempty"`
+	FromFile string            `json:"fromFile"`
+	Line     int               `json:"line"`
 }
 
 // KeyProvenance maps a single resolved key back to its origin and override/reference chain.

@@ -3,6 +3,7 @@ package sourcemap
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"gitlab-ci-analyzer/internal/gitlab"
@@ -70,8 +71,8 @@ func (s *Service) Analyze(
 	rawViews := make([]RawFileView, 0)
 	visited := make(map[string]bool)
 
-	var visit func(project, filePath, fileRef string, content []byte, depth int)
-	visit = func(project, filePath, fileRef string, content []byte, depth int) {
+	var visit func(project, filePath, fileRef string, content []byte, inputs map[string]string, depth int)
+	visit = func(project, filePath, fileRef string, content []byte, inputs map[string]string, depth int) {
 		key := project + ":" + filePath
 		if visited[key] || len(parsedOrdered) >= maxIncludeFiles || depth > maxIncludeDepth {
 			return
@@ -79,7 +80,7 @@ func (s *Service) Analyze(
 		visited[key] = true
 
 		text := string(content)
-		pf, parseErr := ParseYAMLFile(filePath, project, fileRef, text)
+		pf, parseErr := ParseYAMLFileWithInputs(filePath, project, fileRef, text, inputs)
 		if parseErr != nil {
 			allIncludes = append(allIncludes, IncludeNode{
 				Type:     "local",
@@ -120,7 +121,7 @@ func (s *Service) Analyze(
 				}
 				inc.Resolved = true
 				allIncludes = append(allIncludes, inc)
-				visit(project, inc.File, fileRef, childBytes, depth+1)
+				visit(project, inc.File, fileRef, childBytes, nil, depth+1)
 
 			case "project":
 				if depth+1 > maxIncludeDepth || len(parsedOrdered) >= maxIncludeFiles {
@@ -142,7 +143,42 @@ func (s *Service) Analyze(
 				}
 				inc.Resolved = true
 				allIncludes = append(allIncludes, inc)
-				visit(inc.Project, inc.File, childRef, childBytes, depth+1)
+				visit(inc.Project, inc.File, childRef, childBytes, nil, depth+1)
+
+			case "component":
+				if depth+1 > maxIncludeDepth || len(parsedOrdered) >= maxIncludeFiles {
+					inc.Resolved = false
+					inc.Error = "Include depth or file limit reached"
+					allIncludes = append(allIncludes, inc)
+					continue
+				}
+				compProj, compName, compVer, sameInst, reason := parseComponentAddress(inc.Location, s.client.BaseURL())
+				if !sameInst {
+					inc.Resolved = false
+					inc.Error = reason
+					allIncludes = append(allIncludes, inc)
+					continue
+				}
+				resolvedRef, refErr := s.client.ResolveComponentRef(ctx, compProj, compVer)
+				if refErr != nil {
+					inc.Resolved = false
+					inc.Error = "Failed to resolve component version: " + refErr.Error()
+					allIncludes = append(allIncludes, inc)
+					continue
+				}
+				tmplPath, compBytes, fetchErr := s.client.GetComponentTemplate(ctx, compProj, compName, resolvedRef)
+				if fetchErr != nil {
+					inc.Resolved = false
+					inc.Error = "Catalog component inaccessible: " + fetchErr.Error()
+					allIncludes = append(allIncludes, inc)
+					continue
+				}
+				inc.Project = compProj
+				inc.Ref = resolvedRef
+				inc.File = tmplPath
+				inc.Resolved = true
+				allIncludes = append(allIncludes, inc)
+				visit(compProj, tmplPath, resolvedRef, compBytes, inc.Inputs, depth+1)
 
 			default:
 				inc.Resolved = false
@@ -160,7 +196,7 @@ func (s *Service) Analyze(
 		})
 	}
 
-	visit("", entry, targetRef, entryBytes, 0)
+	visit("", entry, targetRef, entryBytes, nil, 0)
 
 	jobs, globalKeys := BuildProvenance(parsedOrdered, entry, lintRes.MergedYAML)
 
@@ -190,4 +226,52 @@ func countLines(s string) int {
 		n--
 	}
 	return n
+}
+
+// parseComponentAddress parses a GitLab CI/CD catalog component address such as:
+//
+//	$CI_SERVER_FQDN/group/subgroup/repo/component@~latest
+//	gitlab.corp.internal/org/ci/go-build@1.2
+//
+// Returns sameInstance=false for foreign hosts to preserve strict zero-telemetry / air-gap posture.
+func parseComponentAddress(raw, gitlabBaseURL string) (projectPath, componentName, version string, sameInstance bool, errReason string) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", "", "", false, "Empty component reference"
+	}
+
+	atIdx := strings.LastIndexByte(trimmed, '@')
+	if atIdx <= 0 || atIdx == len(trimmed)-1 {
+		return "", "", "", false, "Component reference missing @version"
+	}
+	pathPart := trimmed[:atIdx]
+	version = strings.TrimSpace(trimmed[atIdx+1:])
+
+	slashIdx := strings.IndexByte(pathPart, '/')
+	if slashIdx <= 0 || slashIdx == len(pathPart)-1 {
+		return "", "", "", false, "Invalid component path"
+	}
+	host := pathPart[:slashIdx]
+	rest := strings.Trim(pathPart[slashIdx+1:], "/")
+
+	switch host {
+	case "$CI_SERVER_FQDN", "${CI_SERVER_FQDN}", "$CI_SERVER_HOST", "${CI_SERVER_HOST}":
+		sameInstance = true
+	default:
+		u, err := url.Parse(gitlabBaseURL)
+		if err == nil && (strings.EqualFold(host, u.Host) || strings.EqualFold(host, u.Hostname())) {
+			sameInstance = true
+		}
+	}
+	if !sameInstance {
+		return "", "", "", false, "External GitLab host component (not fetched in air-gap safe mode)"
+	}
+
+	lastSlash := strings.LastIndexByte(rest, '/')
+	if lastSlash <= 0 || lastSlash == len(rest)-1 {
+		return "", "", "", false, "Invalid component project/name format"
+	}
+	projectPath = rest[:lastSlash]
+	componentName = rest[lastSlash+1:]
+	return projectPath, componentName, version, true, ""
 }
