@@ -1,0 +1,16 @@
+.git
+.devbox
+bin
+data
+docs
+testdata
+tests
+scripts
+web/node_modules
+web/dist
+*.db*
+.env*
+handoff.md
+justfile
+devbox.json
+devbox.lock

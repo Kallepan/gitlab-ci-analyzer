@@ -1,0 +1,286 @@
+{
+  "lockfile_version": "1",
+  "packages": {
+    "github:NixOS/nixpkgs/nixpkgs-unstable": {
+      "last_modified": "2026-12-17T07:46:21Z",
+      "resolved": "github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575?lastModified=1797493581&narHash=sha256-HMxPvn%2BE8xe2pPmMSAfY5wTMsLiTMo8adcwFCTZ0T9A%3D"
+    },
+    "go@1.27.4": {
+      "last_modified": "2026-12-17T07:46:21Z",
+      "resolved": "github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575#go",
+      "source": "devbox-search",
+      "version": "1.27.4",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/kv03fz2kv2wg3g3829mqrihds313qysg-go-1.27.4",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/kv03fz2kv2wg3g3829mqrihds313qysg-go-1.27.4"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/cq4aapfqc2accv4q3s3y0cpx9bkn09as-go-1.27.4",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/cq4aapfqc2accv4q3s3y0cpx9bkn09as-go-1.27.4"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/92zssd8lndv5r3p3yils8iyl19wy51vy-go-1.27.4",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/92zssd8lndv5r3p3yils8iyl19wy51vy-go-1.27.4"
+        }
+      }
+    },
+    "golangci-lint@latest": {
+      "last_modified": "2026-12-17T07:46:21Z",
+      "resolved": "github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575#golangci-lint",
+      "source": "devbox-search",
+      "version": "2.16.0",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/rp1wls0lr5b9fdrzd62ra6naqgxdm4pz-golangci-lint-2.16.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/rp1wls0lr5b9fdrzd62ra6naqgxdm4pz-golangci-lint-2.16.0"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/rcm3xd3ind2phfqp86waghgcx7gw2h5d-golangci-lint-2.16.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/rcm3xd3ind2phfqp86waghgcx7gw2h5d-golangci-lint-2.16.0"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/0vp1j78hawfry2iyk3yxwa8ind1gg39a-golangci-lint-2.16.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/0vp1j78hawfry2iyk3yxwa8ind1gg39a-golangci-lint-2.16.0"
+        }
+      }
+    },
+    "just@1.59.0": {
+      "last_modified": "2026-12-17T07:46:21Z",
+      "resolved": "github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575#just",
+      "source": "devbox-search",
+      "version": "1.59.0",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/35j9hi4l2m7y7s09qjkz4sdnxllshc98-just-1.59.0",
+              "default": true
+            },
+            {
+              "name": "man",
+              "path": "/nix/store/ivdrg9f0kf39frc995pyz51zkl10jv37-just-1.59.0-man",
+              "default": true
+            },
+            {
+              "name": "doc",
+              "path": "/nix/store/s4rq8sbv9f7ym420i1n4k3008lvijj80-just-1.59.0-doc"
+            }
+          ],
+          "store_path": "/nix/store/35j9hi4l2m7y7s09qjkz4sdnxllshc98-just-1.59.0"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/phsf9zixqw0ypsx7ksk3vg3hrx5gx9vi-just-1.59.0",
+              "default": true
+            },
+            {
+              "name": "man",
+              "path": "/nix/store/mbnp7y71y8ddcckb7payy82k8kr5v5pd-just-1.59.0-man",
+              "default": true
+            },
+            {
+              "name": "doc",
+              "path": "/nix/store/l107bzq48svgk0facqwixgdgkwjvbwlw-just-1.59.0-doc"
+            }
+          ],
+          "store_path": "/nix/store/phsf9zixqw0ypsx7ksk3vg3hrx5gx9vi-just-1.59.0"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/zdaykpdkhi9xa87h3bw1gzlkcwlrwr1g-just-1.59.0",
+              "default": true
+            },
+            {
+              "name": "man",
+              "path": "/nix/store/sabfbcpqw6sa15qip16zwra7kani08k4-just-1.59.0-man",
+              "default": true
+            },
+            {
+              "name": "doc",
+              "path": "/nix/store/f7xadz2dapk7vrpxddknmlh6xzpqca0s-just-1.59.0-doc"
+            }
+          ],
+          "store_path": "/nix/store/zdaykpdkhi9xa87h3bw1gzlkcwlrwr1g-just-1.59.0"
+        }
+      }
+    },
+    "nodejs@24": {
+      "last_modified": "2026-12-17T07:46:21Z",
+      "plugin_version": "0.0.6",
+      "resolved": "github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575#nodejs",
+      "source": "devbox-search",
+      "version": "24.22.3",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/4wnx1hyjiwqi2q6sj2n60qx61g349i33-nodejs-24.22.3",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/4wnx1hyjiwqi2q6sj2n60qx61g349i33-nodejs-24.22.3"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/qfd3m29nagvzsb3jsix49g0ryhblhxcc-nodejs-24.22.3",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/qfd3m29nagvzsb3jsix49g0ryhblhxcc-nodejs-24.22.3"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/bf8l35gnhcq5qxn5yfi9y8fdy72j8m8h-nodejs-24.22.3",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/bf8l35gnhcq5qxn5yfi9y8fdy72j8m8h-nodejs-24.22.3"
+        }
+      }
+    },
+    "sqlite@latest": {
+      "last_modified": "2026-12-17T07:46:21Z",
+      "resolved": "github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575#sqlite",
+      "source": "devbox-search",
+      "version": "3.54.1",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "bin",
+              "path": "/nix/store/0i5a66ys0i9kxjvp3gljs3lx5f6s0qdh-sqlite-3.54.1-bin",
+              "default": true
+            },
+            {
+              "name": "man",
+              "path": "/nix/store/mg70jyy2gcy3yj8sk9pz8cq3r4by1qq0-sqlite-3.54.1-man",
+              "default": true
+            },
+            {
+              "name": "dev",
+              "path": "/nix/store/mgr2g9d124x6acz0sry7m83lix7alhhd-sqlite-3.54.1-dev"
+            },
+            {
+              "name": "doc",
+              "path": "/nix/store/d7scs04974pm5631zrjkr8pfwdnvkr14-sqlite-3.54.1-doc"
+            },
+            {
+              "name": "out",
+              "path": "/nix/store/4z852ls75wryn1ngv1wz99vfidx1m7ic-sqlite-3.54.1"
+            }
+          ],
+          "store_path": "/nix/store/0i5a66ys0i9kxjvp3gljs3lx5f6s0qdh-sqlite-3.54.1-bin"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "bin",
+              "path": "/nix/store/7mvknbshzgl0cyz99w8hyni155zlsm0q-sqlite-3.54.1-bin",
+              "default": true
+            },
+            {
+              "name": "man",
+              "path": "/nix/store/jwasxd45acj78ln4p7i2yabzn96vcn0v-sqlite-3.54.1-man",
+              "default": true
+            },
+            {
+              "name": "debug",
+              "path": "/nix/store/0w2fnhb7bahdbc5wd9dfz057p9xhi8h5-sqlite-3.54.1-debug"
+            },
+            {
+              "name": "dev",
+              "path": "/nix/store/zdqzf8k15d16v22pzmn3d30fxz1nfd83-sqlite-3.54.1-dev"
+            },
+            {
+              "name": "doc",
+              "path": "/nix/store/b85yw8vr7h9laqwi2wyqfxsrckl3wb2i-sqlite-3.54.1-doc"
+            },
+            {
+              "name": "out",
+              "path": "/nix/store/jzvdys689fp1c8v4fl9yksl8rp9n9p51-sqlite-3.54.1"
+            }
+          ],
+          "store_path": "/nix/store/7mvknbshzgl0cyz99w8hyni155zlsm0q-sqlite-3.54.1-bin"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "bin",
+              "path": "/nix/store/9f2bbh7xad0hv7yawy2yzhbgc85hkc99-sqlite-3.54.1-bin",
+              "default": true
+            },
+            {
+              "name": "man",
+              "path": "/nix/store/my20yicggi56s86d69i6yypfm4isfiz8-sqlite-3.54.1-man",
+              "default": true
+            },
+            {
+              "name": "debug",
+              "path": "/nix/store/yamci617aaab1mx4w8aqm4lhqp6i0frx-sqlite-3.54.1-debug"
+            },
+            {
+              "name": "dev",
+              "path": "/nix/store/v8zncgj163gw9760psha1a34l2jafgcr-sqlite-3.54.1-dev"
+            },
+            {
+              "name": "doc",
+              "path": "/nix/store/mpi69ycw97flrkrqp3kmpwrfyvwg1k0b-sqlite-3.54.1-doc"
+            },
+            {
+              "name": "out",
+              "path": "/nix/store/jbsdxp9ad8mrkfxjrbqxnqgl9fkd00hv-sqlite-3.54.1"
+            }
+          ],
+          "store_path": "/nix/store/9f2bbh7xad0hv7yawy2yzhbgc85hkc99-sqlite-3.54.1-bin"
+        }
+      }
+    }
+  }
+}

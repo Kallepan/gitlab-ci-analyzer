@@ -1,0 +1,895 @@
+openapi: 3.0.3
+info:
+  title: GitLab 19.x Curated REST v4 API (Analyzer Subset)
+  version: "19.1.0"
+  description: |
+    Curated OpenAPI 3.0.3 specification covering the subset of GitLab 19.x REST v4
+    endpoints consumed by GitLab CI Analyzer. Used for:
+    - Contract-validated Go integration tests (kin-openapi + httptest)
+    - Interactive local mock server (Stoplight Prism)
+    - Periodic drift checks against sanitized real GitLab 19.x responses
+servers:
+  - url: https://gitlab.com
+    description: GitLab.com
+  - url: http://127.0.0.1:4010
+    description: Local Prism mock server
+
+security:
+  - PrivateToken: []
+
+components:
+  securitySchemes:
+    PrivateToken:
+      type: apiKey
+      in: header
+      name: PRIVATE-TOKEN
+      description: Personal, Project, or Group Access Token with read_api scope (CI_JOB_TOKEN is rejected by CI Lint).
+
+  headers:
+    ETag:
+      description: Entity tag for conditional GET revalidation.
+      schema:
+        type: string
+      example: '"projects-etag-1"'
+    XNextPage:
+      description: Next page number when paginated results continue.
+      schema:
+        type: string
+      example: ""
+    RetryAfter:
+      description: Seconds to wait before retrying after HTTP 429.
+      schema:
+        type: string
+      example: "1"
+
+  schemas:
+    APIError:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+          example: "401 Unauthorized"
+
+    Version:
+      type: object
+      required: [version]
+      properties:
+        version:
+          type: string
+          example: "19.1.0"
+        revision:
+          type: string
+          example: "f0a9c3e2b1d"
+
+    PersonalAccessTokenSelf:
+      type: object
+      required: [scopes, active]
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 77
+        name:
+          type: string
+          example: "ci-analyzer-readonly"
+        scopes:
+          type: array
+          items:
+            type: string
+          example: ["read_api"]
+        active:
+          type: boolean
+          example: true
+        expires_at:
+          type: string
+          nullable: true
+          example: "2027-06-01"
+
+    User:
+      type: object
+      required: [id, username]
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 12
+        username:
+          type: string
+          example: "dev-user"
+        name:
+          type: string
+          example: "Dev User"
+
+    Project:
+      type: object
+      required: [id, name, path_with_namespace]
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 42
+        name:
+          type: string
+          example: "payments-api"
+        name_with_namespace:
+          type: string
+          example: "Platform / payments-api"
+        path_with_namespace:
+          type: string
+          example: "platform/payments-api"
+        default_branch:
+          type: string
+          nullable: true
+          example: "main"
+        web_url:
+          type: string
+          example: "https://gitlab.example.com/platform/payments-api"
+        last_activity_at:
+          type: string
+          format: date-time
+          example: "2026-12-24T18:10:00.000Z"
+
+    Pipeline:
+      type: object
+      required: [id, iid, project_id, sha, ref, status]
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1001
+        iid:
+          type: integer
+          format: int64
+          example: 84
+        project_id:
+          type: integer
+          format: int64
+          example: 42
+        sha:
+          type: string
+          example: "abc1234def5678901234567890abcdef12345678"
+        ref:
+          type: string
+          example: "main"
+        status:
+          type: string
+          enum: [created, waiting_for_resource, preparing, pending, running, success, failed, canceled, skipped, manual, scheduled]
+          example: "success"
+        source:
+          type: string
+          example: "push"
+        created_at:
+          type: string
+          format: date-time
+          example: "2026-12-24T18:00:00.000Z"
+        updated_at:
+          type: string
+          format: date-time
+          example: "2026-12-24T18:02:15.000Z"
+        web_url:
+          type: string
+          example: "https://gitlab.example.com/platform/payments-api/-/pipelines/1001"
+
+    RunnerSummary:
+      type: object
+      nullable: true
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 9
+        description:
+          type: string
+          example: "k8s-amd64-runner-01"
+        name:
+          type: string
+          example: "gitlab-runner"
+
+    Job:
+      type: object
+      required: [id, name, stage, status]
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 5001
+        name:
+          type: string
+          example: "unit-tests"
+        stage:
+          type: string
+          example: "test"
+        status:
+          type: string
+          enum: [created, waiting_for_resource, preparing, pending, running, success, failed, canceled, skipped, manual, scheduled]
+          example: "success"
+        ref:
+          type: string
+          example: "main"
+        tag:
+          type: boolean
+          example: false
+        allow_failure:
+          type: boolean
+          example: false
+        created_at:
+          type: string
+          format: date-time
+          example: "2026-12-24T18:00:00.000Z"
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: "2026-12-24T18:00:04.000Z"
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: "2026-12-24T18:00:44.000Z"
+        duration:
+          type: number
+          nullable: true
+          example: 40.0
+        queued_duration:
+          type: number
+          nullable: true
+          example: 4.0
+        web_url:
+          type: string
+          example: "https://gitlab.example.com/platform/payments-api/-/jobs/5001"
+        failure_reason:
+          type: string
+          nullable: true
+          example: ""
+        runner:
+          $ref: "#/components/schemas/RunnerSummary"
+
+    CILintRequest:
+      type: object
+      properties:
+        content:
+          type: string
+          description: Optional YAML content to validate instead of the project HEAD config.
+          example: "stages:\n  - test\nunit:\n  stage: test\n  script:\n    - go test ./...\n"
+        dry_run:
+          type: boolean
+          default: false
+          example: true
+        include_merged_yaml:
+          type: boolean
+          default: true
+          example: true
+        ref:
+          type: string
+          example: "main"
+        content_ref:
+          type: string
+          example: "main"
+
+    CILintInclude:
+      type: object
+      properties:
+        type:
+          type: string
+          example: "local"
+        location:
+          type: string
+          example: ".gitlab/ci/test.yml"
+        blob:
+          type: string
+          nullable: true
+          example: "https://gitlab.example.com/platform/payments-api/-/blob/abc1234/.gitlab/ci/test.yml"
+        raw:
+          type: string
+          nullable: true
+          example: "https://gitlab.example.com/platform/payments-api/-/raw/abc1234/.gitlab/ci/test.yml"
+        extra:
+          type: object
+          additionalProperties: true
+
+    CILintResponse:
+      type: object
+      required: [valid, errors, warnings]
+      properties:
+        valid:
+          type: boolean
+          example: true
+        merged_yaml:
+          type: string
+          nullable: true
+          example: |
+            stages:
+              - build
+              - test
+              - deploy
+            build-app:
+              stage: build
+              image: golang:latest
+              script:
+                - go mod download
+                - go build ./cmd/server
+              artifacts:
+                paths:
+                  - bin/
+            unit-tests:
+              stage: test
+              image: golang:1.27.4-alpine
+              dependencies:
+                - build-app
+              cache:
+                key: go-mod
+                paths:
+                  - .cache/
+              script:
+                - echo "preparing test environment"
+                - go test -race ./...
+                - go vet ./...
+            lint-check:
+              stage: test
+              image: golang:1.27.4-alpine
+              script:
+                - echo "preparing test environment"
+                - go test -race ./...
+                - go vet ./...
+            deploy-staging:
+              stage: deploy
+              image: alpine:3.21
+              script:
+                - echo "deploying to staging"
+        errors:
+          type: array
+          items:
+            type: string
+          example: []
+        warnings:
+          type: array
+          items:
+            type: string
+          example: []
+        includes:
+          type: array
+          items:
+            $ref: "#/components/schemas/CILintInclude"
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid access token.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/APIError"
+          example:
+            message: "401 Unauthorized"
+    Forbidden:
+      description: Insufficient token scope or permissions.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/APIError"
+          example:
+            message: "403 Forbidden"
+    NotFound:
+      description: Requested resource not found or trace erased.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/APIError"
+          example:
+            message: "404 Not Found"
+    TooManyRequests:
+      description: GitLab rate limit exceeded.
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/APIError"
+          example:
+            message: "429 Too Many Requests"
+
+paths:
+  /api/v4/version:
+    get:
+      summary: Get GitLab instance version
+      operationId: getVersion
+      responses:
+        "200":
+          description: Instance version information.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Version"
+              example:
+                version: "19.1.0"
+                revision: "f0a9c3e2b1d"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v4/personal_access_tokens/self:
+    get:
+      summary: Inspect current access token metadata and scopes
+      operationId: getSelfToken
+      responses:
+        "200":
+          description: Token metadata.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonalAccessTokenSelf"
+              example:
+                id: 77
+                name: "ci-analyzer-readonly"
+                scopes: ["read_api"]
+                active: true
+                expires_at: "2027-06-01"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v4/user:
+    get:
+      summary: Get authenticated user profile
+      operationId: getCurrentUser
+      responses:
+        "200":
+          description: Authenticated user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+              example:
+                id: 12
+                username: "dev-user"
+                name: "Dev User"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v4/projects:
+    get:
+      summary: List accessible projects
+      operationId: listProjects
+      parameters:
+        - name: membership
+          in: query
+          schema:
+            type: boolean
+        - name: simple
+          in: query
+          schema:
+            type: boolean
+        - name: order_by
+          in: query
+          schema:
+            type: string
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: per_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        - name: If-None-Match
+          in: header
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of projects.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Next-Page:
+              $ref: "#/components/headers/XNextPage"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Project"
+              example:
+                - id: 42
+                  name: "payments-api"
+                  name_with_namespace: "Platform / payments-api"
+                  path_with_namespace: "platform/payments-api"
+                  default_branch: "main"
+                  web_url: "https://gitlab.example.com/platform/payments-api"
+                  last_activity_at: "2026-12-24T18:10:00.000Z"
+                - id: 43
+                  name: "auth-service"
+                  name_with_namespace: "Platform / auth-service"
+                  path_with_namespace: "platform/auth-service"
+                  default_branch: "main"
+                  web_url: "https://gitlab.example.com/platform/auth-service"
+                  last_activity_at: "2026-12-24T17:45:00.000Z"
+                - id: 44
+                  name: "web-dashboard"
+                  name_with_namespace: "Frontend / web-dashboard"
+                  path_with_namespace: "frontend/web-dashboard"
+                  default_branch: "main"
+                  web_url: "https://gitlab.example.com/frontend/web-dashboard"
+                  last_activity_at: "2026-12-24T16:20:00.000Z"
+                - id: 45
+                  name: "terraform-live"
+                  name_with_namespace: "Infra / terraform-live"
+                  path_with_namespace: "infra/terraform-live"
+                  default_branch: "main"
+                  web_url: "https://gitlab.example.com/infra/terraform-live"
+                  last_activity_at: "2026-12-24T15:05:00.000Z"
+        "304":
+          description: Cached response is still fresh.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/v4/projects/{id}/pipelines:
+    get:
+      summary: List project pipelines
+      operationId: listProjectPipelines
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: ref
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: per_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        - name: If-None-Match
+          in: header
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of pipelines.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Next-Page:
+              $ref: "#/components/headers/XNextPage"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Pipeline"
+              example:
+                - id: 1001
+                  iid: 84
+                  project_id: 42
+                  sha: "abc1234def5678901234567890abcdef12345678"
+                  ref: "main"
+                  status: "success"
+                  source: "push"
+                  created_at: "2026-12-24T18:00:00.000Z"
+                  updated_at: "2026-12-24T18:02:15.000Z"
+                  web_url: "https://gitlab.example.com/platform/payments-api/-/pipelines/1001"
+                - id: 1002
+                  iid: 83
+                  project_id: 42
+                  sha: "def5678abc1234901234567890abcdef12345678"
+                  ref: "feat/xray-streaming"
+                  status: "failed"
+                  source: "merge_request_event"
+                  created_at: "2026-12-24T17:10:00.000Z"
+                  updated_at: "2026-12-24T17:12:40.000Z"
+                  web_url: "https://gitlab.example.com/platform/payments-api/-/pipelines/1002"
+                - id: 1003
+                  iid: 82
+                  project_id: 42
+                  sha: "9876543fedcba01234567890abcdef1234567890"
+                  ref: "release/1.2"
+                  status: "running"
+                  source: "push"
+                  created_at: "2026-12-24T16:30:00.000Z"
+                  updated_at: "2026-12-24T16:31:20.000Z"
+                  web_url: "https://gitlab.example.com/platform/payments-api/-/pipelines/1003"
+        "304":
+          description: Cached response is still fresh.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v4/projects/{id}/pipelines/{pipeline_id}/jobs:
+    get:
+      summary: List jobs in a pipeline
+      operationId: listPipelineJobs
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: pipeline_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: include_retried
+          in: query
+          schema:
+            type: boolean
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: per_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        - name: If-None-Match
+          in: header
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of pipeline jobs.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Next-Page:
+              $ref: "#/components/headers/XNextPage"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Job"
+              example:
+                - id: 5001
+                  name: "build-app"
+                  stage: "build"
+                  status: "success"
+                  ref: "main"
+                  tag: false
+                  allow_failure: false
+                  created_at: "2026-12-24T18:00:00.000Z"
+                  started_at: "2026-12-24T18:00:03.000Z"
+                  finished_at: "2026-12-24T18:00:35.000Z"
+                  duration: 32.0
+                  queued_duration: 3.0
+                  web_url: "https://gitlab.example.com/platform/payments-api/-/jobs/5001"
+                  failure_reason: ""
+                  runner:
+                    id: 9
+                    description: "k8s-amd64-runner-01"
+                    name: "gitlab-runner"
+                - id: 5002
+                  name: "unit-tests"
+                  stage: "test"
+                  status: "success"
+                  ref: "main"
+                  tag: false
+                  allow_failure: false
+                  created_at: "2026-12-24T18:00:35.000Z"
+                  started_at: "2026-12-24T18:00:39.000Z"
+                  finished_at: "2026-12-24T18:01:19.000Z"
+                  duration: 40.0
+                  queued_duration: 4.0
+                  web_url: "https://gitlab.example.com/platform/payments-api/-/jobs/5002"
+                  failure_reason: ""
+                  runner:
+                    id: 9
+                    description: "k8s-amd64-runner-01"
+                    name: "gitlab-runner"
+                - id: 5003
+                  name: "deploy-staging"
+                  stage: "deploy"
+                  status: "success"
+                  ref: "main"
+                  tag: false
+                  allow_failure: false
+                  created_at: "2026-12-24T18:01:19.000Z"
+                  started_at: "2026-12-24T18:01:21.000Z"
+                  finished_at: "2026-12-24T18:01:46.000Z"
+                  duration: 25.0
+                  queued_duration: 2.0
+                  web_url: "https://gitlab.example.com/platform/payments-api/-/jobs/5003"
+                  failure_reason: ""
+                  runner:
+                    id: 10
+                    description: "k8s-arm64-runner-02"
+                    name: "gitlab-runner"
+        "304":
+          description: Cached response is still fresh.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v4/projects/{id}/jobs/{job_id}/trace:
+    get:
+      summary: Stream raw job trace log
+      operationId: getJobTrace
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Plain-text job log containing GitLab Runner ANSI section timestamps.
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: |
+                Running with gitlab-runner 19.1.0
+                section_start:1766599204:prepare_executor
+                Preparing the docker executor
+                section_end:1766599210:prepare_executor
+                section_start:1766599210:get_sources
+                Fetching changes with git depth set to 20...
+                section_end:1766599214:get_sources
+                section_start:1766599214:restore_cache
+                Checking cache for go-mod-main...
+                section_end:1766599219:restore_cache
+                section_start:1766599219:step_script
+                $ go test ./...
+                section_end:1766599240:step_script
+                section_start:1766599240:archive_cache
+                Creating cache go-mod-main...
+                section_end:1766599244:archive_cache
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/v4/projects/{id}/ci/lint:
+    post:
+      summary: Validate and merge project CI/CD configuration (GitLab 19.x project-scoped endpoint)
+      operationId: lintProjectCI
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CILintRequest"
+      responses:
+        "200":
+          description: Lint and merged YAML result.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CILintResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v4/projects/{id}/repository/files/{file_path}/raw:
+    get:
+      summary: Fetch raw repository file content at a pinned commit SHA or ref
+      operationId: getRawRepositoryFile
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: file_path
+          in: path
+          required: true
+          description: URL-encoded repository file path (e.g. .gitlab-ci.yml or .gitlab%2Fci%2Ftest.yml).
+          schema:
+            type: string
+        - name: ref
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Raw file contents.
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: |
+                stages:
+                  - build
+                  - test
+                  - deploy
+
+                build-app:
+                  stage: build
+                  image: golang:latest
+                  script:
+                    - go mod download
+                    - go build ./cmd/server
+                  artifacts:
+                    paths:
+                      - bin/
+
+                unit-tests:
+                  stage: test
+                  image: golang:1.27.4-alpine
+                  dependencies:
+                    - build-app
+                  cache:
+                    key: go-mod
+                    paths:
+                      - .cache/
+                  script:
+                    - echo "preparing test environment"
+                    - go test -race ./...
+                    - go vet ./...
+
+                lint-check:
+                  stage: test
+                  image: golang:1.27.4-alpine
+                  script:
+                    - echo "preparing test environment"
+                    - go test -race ./...
+                    - go vet ./...
+
+                deploy-staging:
+                  stage: deploy
+                  image: alpine:3.21
+                  script:
+                    - echo "deploying to staging"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://raw.githubusercontent.com/jetify-com/devbox/0.22.0/.schema/devbox.schema.json",
+  "packages": [
+    "go@1.27.4",
+    "just@1.59.0",
+    "nodejs@24",
+    "golangci-lint@latest",
+    "sqlite@latest"
+  ],
+  "env": {
+    "DEVBOX_COREPACK_ENABLED": "true",
+    "CGO_ENABLED": "0"
+  },
+  "shell": {
+    "init_hook": [
+      "echo 'Welcome to devbox!' > /dev/null"
+    ],
+    "scripts": {
+      "test": [
+        "just test"
+      ],
+      "test:integration": [
+        "just test-integration"
+      ],
+      "spec:drift": [
+        "just check-spec-drift"
+      ],
+      "build": [
+        "just build"
+      ],
+      "lint": [
+        "just lint"
+      ],
+      "dev:backend": [
+        "just dev-backend"
+      ],
+      "dev:frontend": [
+        "just dev-frontend"
+      ]
+    }
+  }
+}

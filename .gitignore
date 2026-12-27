@@ -1,0 +1,14 @@
+.devbox/
+bin/
+data/
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.local
+.DS_Store
+handoff.md
+web/node_modules/
+web/dist/*
+!web/dist/.gitkeep
+.certs/
